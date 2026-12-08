@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESET query writer</title>
+<link rel="stylesheet" href="style.css">
+<main>
+<small>ESET PROTECT · ADVANCED SEARCH</small>
+<h1>Query writer <small id="version"></small></h1>
+<label for="ask">What do you want to find?</label>
+<textarea id="ask" maxlength="1500" placeholder="Show connections from computer WS-17 to IP 203.0.113.10"></textarea>
+<button id="generate">Translate</button>
+<p id="status" role="status"></p><div id="choices"></div>
+<section id="result" hidden>
+<label for="query">Lucene query</label><textarea id="query" readonly></textarea>
+<p id="interpretation"></p><ul id="warnings"></ul>
+<button id="copy">Copy query</button>
+
+<p>Your ESET date range and console filters apply.</p>
+</section>
+</main>
+<script type="module" src="app.mjs"></script>
+</html>
