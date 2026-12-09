@@ -1,4 +1,4 @@
-ESET PROTECT Lucene Translator 0.8.1
+ESET PROTECT Lucene Translator 0.9.0
 
 INSTALL
 Extract the ZIP, then use Load unpacked at chrome://extensions and select xdr.
@@ -8,6 +8,7 @@ Reload in chrome://extensions, then close and reopen the side panel.
 OFFLINE TRANSLATION
 Write a request and click Translate. Local JavaScript maps search objects,
 fields, comparisons, values and Boolean relationships into a filter plan.
+
 The plan is validated and rendered as Lucene. Read the field interpretation
 under the result before copying it into ESET. The displayed milliseconds
 measure local translation; no response speed is promised for ESET searches.
@@ -15,6 +16,12 @@ Nano, model preparation and NLP.js integration have been removed.
 No external dependencies, model downloads, telemetry or network permissions.
 The extension page CSP blocks outgoing connections. Only sidePanel permission.
 No feedback, saved history or question-selection screen.
+
+LOGIN SEARCHES
+Try "show login activities for the user X" or "show failed sign-ins
+for user X on computer WS-17". Login wording searches the authentication
+category, and includes the outcome when specified. Results depend on the
+authentication events your integrations send and how they populate user.name.
 
 FIELD CATALOGUE
 All 1,237 unique fields from your supplied list are included, in source order.
@@ -56,8 +63,9 @@ quoted title fragments preserve their case. Other casing is preserved.
 
 MATCHING AND LIMITS
 Your successful tenant-tested queries remain available as direct saved matches.
-52 community hunting templates remain as optional fast matches. The grammar
-handles additional supported combinations without an AI fallback.
+100 analyst searches are built in. See Analyst-Query-Catalogue.md for
+copyable prompts, generated filters, and telemetry requirements. The grammar
+also handles additional combinations with supported fields.
 This is bounded English, not unrestricted language understanding. Unsupported
 wording stops with a specific error. Review the interpretation: syntactic
 validation cannot prove that the intent was interpreted correctly.

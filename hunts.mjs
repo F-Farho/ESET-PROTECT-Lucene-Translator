@@ -78,26 +78,111 @@ add("archive-tools","Collection","Find archive utility executions",[],names("pro
 add("dropped-exe","Files","Show executable drop events",["Find dropped executables"],operation("ExecutableDropped"),"Executable-drop operation.");
 add("file-deletes","Files","Show file deletion events",[],operation("FileDeleted"),"Reported file-deletion operation.");
 add("file-writes","Files","Show file write events",[],operation("FileWritten"),"Reported file-write operation.");
+const authentication = eq("event.category","authentication");
+const network = eq("event.category","network");
+const host = value => eq("host.name",value);
+const detection = eq("event.dataset","eset.rule");
+const numeric = (value, label) => {
+ if(!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)))throw Error("Supply a whole number for "+label+".");
+ return Number(value);
+};
+add("rule-title","Triage","Find detections with exact rule name {title}",["Find detections matching full rule title {title}"],p=>eq("rule.name",p.title),"Full rule title, including the ID when it appears in the title.");
+add("rule-fragment","Triage","Find detections with rule name containing {term}",[],p=>contains("rule.name",p.term),"Rule-title substring. Preserve the casing in the actual title.");
+add("rule-two-fragments","Triage","Find detections with rule name containing both {term} and {second}",[],p=>all(contains("rule.name",p.term),contains("rule.name",p.second)),"Both fragments must appear in the same rule name.");
+const riskScore = value => {
+ if(!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) || !Number.isFinite(Number(value)))throw Error("Supply a number for the risk score.");
+ return Number(value);
+};
+add("risk-min","Triage","Find events with risk score at least {score}",[],p=>({field:"event.risk_score",op:"gte",value:riskScore(p.score)}),"Inclusive lower bound on the risk score.");
+add("risk-range","Triage","Find events with risk score between {score} and {maxScore}",[],p=>({field:"event.risk_score",op:"range",value:[riskScore(p.score),riskScore(p.maxScore)]}),"Inclusive risk score range.");
+add("severity","Triage","Find events with severity at least {score}",[],p=>({field:"event.severity",op:"gte",value:numeric(p.score,"severity")}),"Uses the numeric severity field.");
+add("unhandled","Triage","Show unhandled rule detections",["List unhandled detections"],all(detection,eq("eset.handling_status","unhandled")),"Rule detections marked unhandled.");
+add("host-fragment","Triage","Show events on computers whose name contains {term}",[],p=>contains("host.name",p.term),"Substring in the computer name.");
+add("event-id","Triage","Find event with ID {id}",["Look up event ID {id}"],p=>eq("event.id",p.id),"Exact event ID.");
+
+add("logins-user","Authentication","Show login activities for the user {user}",["Show logins for {user}","Show authentication events for user {user}"],p=>all(authentication,eq("user.name",p.user)),"Authentication events with the account in user.name. Requires ingested authentication data.");
+add("failed-user","Authentication","Show failed logins for user {user}",["Find failed sign-ins for {user}"],p=>all(authentication,eq("event.outcome","failure"),eq("user.name",p.user)),"Failed authentication events with this account.");
+add("successful-user","Authentication","Show successful logins for user {user}",["Find successful sign-ins for {user}"],p=>all(authentication,eq("event.outcome","success"),eq("user.name",p.user)),"Successful authentication events with this account.");
+add("auth-source","Authentication","Show authentication events from IP {ip}",["Show logins from IP {ip}"],p=>all(authentication,eq("source.ip",p.ip)),"Authentication events with this source IP.");
+add("endpoint-logon","Authentication","Show endpoint logon events on computer {host}",[],p=>all(operation("UserLoggedin"),host(p.host)),"ESET logon operation on this computer when indexed.");
+add("endpoint-logoff","Authentication","Show endpoint logoff events on computer {host}",[],p=>all(operation("UserLoggedout"),host(p.host)),"ESET logoff operation on this computer when indexed.");
+add("enabled-user","Authentication","Show user activation events",["Find activated user accounts"],operation("UserActivated"),"Reported account activation operation.");
+
+add("network-pair","Network","Show connections from IP {ip} to IP {otherIp}",[],p=>all(network,eq("source.ip",p.ip),eq("destination.ip",p.otherIp)),"Both IPs must be on the same network record.");
+add("network-host-destination","Network","Show connections from computer {host} to IP {ip}",[],p=>all(network,host(p.host),eq("destination.ip",p.ip)),"Reporting computer and destination on the same record.");
+add("network-process-destination","Network","Show connections by process {exe} to IP {ip}",[],p=>all(network,eq("process.name",p.exe),eq("destination.ip",p.ip)),"Process and destination on the same record.");
+add("tcp-accept","Network","Show TCP connection accept events",["Show accepted TCP connections"],operation("TcpIpAccepted"),"ESET connection accept operation.");
+add("tcp-connect","Network","Show TCP connection initiation events",["Show initiated TCP connections"],operation("TcpIpConnected"),"ESET connection initiation operation.");
+add("network-transport","Network","Show network events using transport {transport}",[],p=>all(network,eq("network.transport",p.transport.toLowerCase())),"Matches the reported transport, for example tcp or udp.");
+add("dns-host","Network","Show DNS resolutions on computer {host}",[],p=>all(operation("DnsResolved"),host(p.host)),"Reported DNS resolution operation on this computer.");
+add("blocked-domain","Network","Show blocked URLs for domain {domain}",[],p=>all(eq("event.dataset","eset.blockedurl"),eq("url.domain",p.domain)),"URL-blocking dataset with an exact domain.");
+
+add("process-exact","Execution","Find processes named {file}",["Show process named {file}"],p=>eq("process.name",p.file),"Exact process name as recorded.");
+add("command-fragment","Execution","Find processes with command line containing {term}",[],p=>command(p.term),"Command-line search uses the text field. Test analyzer behavior where precision matters.");
+add("executable-path","Execution","Find processes with executable path {path}",[],p=>eq("process.executable",p.path),"Exact executable path. Quote paths containing spaces.");
+add("child-parent","Execution","Find process {exe} started by {parent}",[],p=>all(eq("process.name",p.exe),eq("process.parent.name",p.parent)),"Process and immediate parent on the same record.");
+add("pid-host","Execution","Find process ID {pid} on computer {host}",[],p=>all(eq("process.pid",numeric(p.pid,"process ID")),host(p.host)),"Use a narrow time range because PIDs can be reused.");
+add("process-create","Execution","Show process creation events on computer {host}",[],p=>all(operation("ProcessCreated"),host(p.host)),"Reported process creation operation on this computer.");
+
+add("file-exact","Files","Find files named {file}",["Show events for file {file}"],p=>eq("file.name",p.file),"Exact filename on file telemetry.");
+add("file-path","Files","Find files at path {path}",[],p=>eq("file.path",p.path),"Exact file path as recorded.");
+add("file-sha256","Files","Find files with SHA-256 {sha256}",[],p=>eq("file.hash.sha256",p.sha256),"SHA-256 recorded on the file.");
+add("drop-host","Files","Find dropped executables on computer {host}",[],p=>all(operation("ExecutableDropped"),host(p.host)),"Reported executable drop operation on this computer.");
+add("file-rename","Files","Show file rename events",[],operation("FileRenamed"),"Reported file rename operation.");
+add("file-read","Files","Show file read events for file {file}",[],p=>all(operation("FileRead"),eq("file.name",p.file)),"Reported read operation with this filename.");
+add("driver-load","Files","Show driver load events",[],operation("DriverLoaded"),"Reported driver-load operation.");
+
+add("task-create-host","Persistence","Show scheduled task creation on computer {host}",[],p=>all(operation("ScheduledTaskCreated"),host(p.host)),"Reported scheduled task creation on this computer.");
+add("service-install-host","Persistence","Show service installations on computer {host}",[],p=>all(operation("ServiceInstalled"),host(p.host)),"Reported service installation on this computer.");
+add("registry-create","Persistence","Show registry key creation events",[],operation("RegistryKeyCreated"),"Reported registry key creation operation.");
+add("registry-delete","Persistence","Show registry key deletion events",[],operation("RegistryKeyDeleted"),"Reported registry key deletion operation.");
+add("registry-change-path","Persistence","Show registry value changes with key containing {term}",[],p=>all(operation("RegistryKeyValueChanged"),contains("registry.key",p.term)),"Matches the supplied key fragment. Use the key casing recorded in telemetry.");
+add("registry-value","Persistence","Find events for registry value named {term}",[],p=>eq("registry.value",p.term),"Exact registry value name.");
+
+add("email-from","Email","Find emails from sender {email}",["Show emails from {email}"],p=>eq("email.from.address",p.email),"From header address. Requires email telemetry and does not verify sender identity.");
+add("email-to","Email","Find emails to recipient {email}",["Show emails to {email}"],p=>eq("email.to.address",p.email),"To header address. Requires email telemetry.");
+add("email-subject","Email","Find emails with exact subject {subject}",[],p=>eq("email.subject",p.subject),"Uses the subject field supplied by the email integration. Confirm exact matching in your tenant.");
+add("email-attachment","Email","Find emails with attachment named {file}",[],p=>eq("email.attachments.file.name",p.file),"Attachment filename. Requires email attachment telemetry.");
+add("email-sha256","Email","Find emails with attachment SHA-256 {sha256}",[],p=>eq("email.attachments.file.hash.sha256",p.sha256),"Attachment SHA-256. Requires email attachment hashes.");
+
 export function shortlistHunts(text,limit=3){
  const words=new Set(text.toLowerCase().match(/[a-z]{4,}/g)??[]);
  return hunts.map(hunt=>({hunt,score:hunt.english.toLowerCase().split(/\W+/).filter(word=>words.has(word)).length}))
   .filter(x=>x.score>1).sort((a,b)=>b.score-a.score).slice(0,limit).map(x=>x.hunt);
 }
 function canonical(text){
- return text.replace(/^(?:find|show|list|get|search for)(?: me)?\s+(?:all\s+)?/i,"").replace(/\s+/g," ").trim();
+ return text.replace(/^(?:find|show|list|get|search for)(?: me)?\s+(?:all\s+)?/i,"").trim();
 }
 function pattern(template){
  template=canonical(template);
  const escaped=template.replace(/[.*+?^$()|[\]\\]/g,"\\$&").replace(/\{(\w+)\}/g,'(?<$1>"[^"]+"|[^\\s]+)');
  return new RegExp("^"+escaped.replace(/\s+/g,"\\s+")+"$","i");
 }
+const huntPatterns = hunts.map(hunt => ({
+ hunt, patterns:[hunt.english,...hunt.aliases].map(pattern)
+}));
 export function matchHunt(request){
+ const direct = matchHuntPattern(request);
+ if(direct)return direct;
+
+ // Apply an explicit computer scope to a complete hunt match.
+ const scoped = /^(.*?)\s+on\s+(?:computer|host)\s+("[^"]+"|[^\s"]+)\??$/i.exec(request.trim());
+ if(!scoped)return;
+ const hunt = matchHuntPattern(scoped[1]);
+ if(!hunt)return;
+ const computer = host(scoped[2].replace(/^"([^"]+)"$/,"$1"));
+ const conditions = hunt.plan.op==="and" ? hunt.plan.items : [hunt.plan];
+ const plan = all(...conditions,computer);
+ return {...hunt,plan,query:compile(plan),note:hunt.note+" Computer scope: "+explain(computer)+"."};
+}
+function matchHuntPattern(request){
  const text=canonical(request.trim().replace(/[?]$/,"").replace(/[“”]/g,'"'));
- for(const hunt of hunts){
-  for(const template of [hunt.english,...hunt.aliases]){
-   const match=pattern(template).exec(text);if(!match)continue;
+ for(const {hunt,patterns} of huntPatterns){
+  for(const matcher of patterns){
+   const match=matcher.exec(text);if(!match)continue;
    const params=Object.fromEntries(Object.entries(match.groups??{}).map(([k,v])=>[k,v.replace(/^"([^"]+)"$/,"$1")]));
    if(params.hash&&!/^(?:[a-f\d]{32}|[a-f\d]{40}|[a-f\d]{64})$/i.test(params.hash))throw Error("Supply an MD5, SHA-1 or SHA-256 hash.");
+   if(params.sha256&&!/^[a-f\d]{64}$/i.test(params.sha256))throw Error("Supply a 64-character SHA-256 hash.");
    if(params.port&&(!/^\d+$/.test(params.port)||+params.port>65535))throw Error("Supply a port from 0 to 65535.");
    if(params.exe&&!/^[\w.-]+\.exe$/i.test(params.exe))throw Error("Supply an executable filename ending in .exe.");
    if(params.dll&&!/^[\w.-]+\.dll$/i.test(params.dll))throw Error("Supply a DLL filename ending in .dll.");
@@ -107,7 +192,7 @@ export function matchHunt(request){
  }
 }
 
-export const exampleParams={host:"EXAMPLE-HOST",user:"analyst",hash:"a".repeat(64),exe:"example.exe",dll:"example.dll",signer:"Example Publisher",author:"Example Author",dataset:"eset.rule",ip:"192.0.2.9",port:"443",domain:"example.org"};
+export const exampleParams={host:"EXAMPLE-HOST",user:"analyst",hash:"a".repeat(64),exe:"example.exe",dll:"example.dll",signer:"Example Publisher",author:"Example Author",dataset:"eset.rule",ip:"192.0.2.9",port:"443",domain:"example.org",title:"Account Discovery - Local [F1100a]",term:"Network",second:"PowerShell",score:"40",maxScore:"70",id:"a8041136-2a25-4152-a5c6-53d726b2b336",otherIp:"198.51.100.10",transport:"tcp",path:"C:\\Example\\example.exe",parent:"parent.exe",pid:"4312",file:"example.exe",sha256:"a".repeat(64),email:"analyst@example.org",subject:"Example report"};
 export function huntExample(hunt){
  const filter=typeof hunt.plan==="function"?hunt.plan(exampleParams):hunt.plan;
  const request=hunt.english.replace(/\{(\w+)\}/g,(_,key)=>/\s/.test(exampleParams[key])?JSON.stringify(exampleParams[key]):exampleParams[key]);

@@ -46,6 +46,10 @@ const searchObjects = new Map([
  ["files","file.name"], ["dlls","dll.name"], ["libraries","dll.name"],
  ["scripts","process.command_line.text"]
 ]);
+const loginTerms = /^(?:logins?|logons?|sign-ins?|authentication)$/;
+const loginOutcomes = new Map([
+ ["failed","failure"], ["unsuccessful","failure"], ["successful","success"]
+]);
 const titleSpelling=new Map([["powershell","PowerShell"],["network","Network"]]);
 function join(op,left,right){
  if(left?.op===op)return {op,items:[...left.items,right]};
@@ -62,6 +66,27 @@ class Parser{
  }
  peek(word){return is(this.tokens[this.index],word)}
  skip(...set){while(this.tokens[this.index]&&!this.tokens[this.index].quoted&&set.includes(this.tokens[this.index].text.toLowerCase()))this.index++}
+ loginPrelude(){
+  const outcome = this.tokens[this.index]?.quoted
+   ? undefined : loginOutcomes.get(this.tokens[this.index]?.text.toLowerCase());
+  const start = this.index + Number(Boolean(outcome));
+  const term = this.tokens[start];
+  if(term && !term.quoted && loginTerms.test(term.text.toLowerCase()))this.index=start+1;
+  else if(words(this.tokens,start,"sign in") || words(this.tokens,start,"sign ins"))this.index=start+2;
+  else return false;
+
+  this.loginFilters=[{field:"event.category",op:"eq",value:"authentication"}];
+  if(outcome)this.loginFilters.push({field:"event.outcome",op:"eq",value:outcome});
+  this.defaultField="user.name";
+  this.skip("activity","activities","events","attempts");
+  if(this.peek("for") || this.peek("by")){
+   this.index++;
+   this.skip("the");
+   if(this.index===this.tokens.length)throw new MappingError("Supply the login account name.");
+  }
+  this.notes.push("Searches ingested authentication events. Available logins depend on your data sources.");
+  return true;
+ }
  prelude(){
   this.skip("please");
   if(words(this.tokens,this.index,"how many")){this.index+=2;this.count=true}
@@ -70,6 +95,7 @@ class Parser{
   if(words(this.tokens,this.index,"search for"))this.index+=2;
   else this.skip("find","show","list","get","search","retrieve");
   this.skip("me","all","any","the","a","an");
+  if(this.loginPrelude())return;
   if(this.peek("connections")||this.peek("connection")||this.peek("traffic")||words(this.tokens,this.index,"network events")){
    this.index+=this.peek("network")?2:1;this.network=true;this.skip("made","coming","originating");
   }else if([...searchObjects.keys()].some(target=>this.peek(target))){
@@ -93,9 +119,13 @@ class Parser{
  parse(){
   if(!this.tokens.length)throw new MappingError("Enter what you want to find.");
   this.prelude();
-  let node=this.or();
+  let node=this.loginFilters&&this.index===this.tokens.length?undefined:this.or();
   if(this.index<this.tokens.length)throw new MappingError("Unmapped wording: "+this.tokens.slice(this.index).map(x=>x.text).join(" "));
   if(this.network)node=join("and",node,{field:"event.category",op:"eq",value:"network"});
+  if(this.loginFilters){
+   const items=[...this.loginFilters,...(node?.op==="and"?node.items:node?[node]:[])];
+   return items.length===1?items[0]:{op:"and",items};
+  }
   return node;
  }
  or(inherit){
@@ -142,6 +172,8 @@ class Parser{
   if(["on","from","to"].some(x=>this.peek(x))){direction=this.tokens[this.index++].text.toLowerCase();this.skip("the")}
   let resolution=resolveField(this.tokens,this.index,this.overrides),field,op;
   if(resolution){
+   if(this.loginFilters && ["user","username"].includes(resolution.alias))
+    resolution.fields=["user.name"];
    if(resolution.alias==="name"&&this.defaultField?.endsWith(".name")&&!direction)
     resolution.fields=[this.defaultField];
    if(direction&&resolution.fields.length>1&&resolution.fields.includes("source.ip")){

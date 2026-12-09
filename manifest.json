@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ESET PROTECT Lucene Translator",
   "description": "Map English search conditions to ESET Open XDR Lucene queries entirely offline.",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "action": {
     "default_title": "Open local query writer"
   },

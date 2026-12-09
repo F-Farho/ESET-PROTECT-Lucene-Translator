@@ -1,4 +1,8 @@
 export const documentedFields = {
+ "user.name": {
+  "type": "keyword",
+  "values": []
+ },
  "@timestamp": {
   "type": "date",
   "values": []

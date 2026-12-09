@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 const nodes={};
 const element=()=>({value:"",hidden:true,textContent:"",children:[],replaceChildren(){this.children=[]},append(child){this.children.push(child)}});
 globalThis.document={getElementById:id=>nodes[id]??=element(),createElement:()=>element()};
-globalThis.chrome={runtime:{getManifest:()=>({version:"0.8.1"})}};
+globalThis.chrome={runtime:{getManifest:()=>({version:"0.9.0"})}};
 await import("./app.mjs");
 nodes.ask.value="show connections from computer which name contains Win10 to the IP 10.0.0.3";
 nodes.generate.onclick();
 assert.equal(nodes.query.value,'(host.name:*Win10* AND destination.ip:"10.0.0.3" AND event.category:"network")');
 for(const [request, expected] of [
+ ["show login activities for the user X", '(event.category:"authentication" AND user.name:"X")'],
+ ["find failed sign-ins for user Analyst on computer WS-17", '(event.category:"authentication" AND event.outcome:"failure" AND user.name:"Analyst" AND host.name:"WS-17")'],
+ ["list successful logons by Analyst from 192.0.2.9", '(event.category:"authentication" AND event.outcome:"success" AND user.name:"Analyst" AND source.ip:"192.0.2.9")'],
+ ["show login attempts", 'event.category:"authentication"'],
  ["find all exe that has the name App.exe", 'process.name:"App.exe"'],
  ["show binaries called Helper.exe on computer WS-17", '(process.name:"Helper.exe" AND host.name:"WS-17")'],
  ["find an executable with the name Tool.exe", 'process.name:"Tool.exe"'],
